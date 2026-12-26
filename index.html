@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StructLoRA | Not All Directions Matter</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+    <style>
+        :root {
+            --bg: #f7faf8;
+            --surface: #ffffff;
+            --surface-soft: #eef6f1;
+            --ink: #16231f;
+            --muted: #5f6f68;
+            --line: #dbe6df;
+            --primary: #0d5c45;
+            --primary-dark: #0a342b;
+            --primary-soft: #dff1e8;
+            --accent: #b66f20;
+            --accent-soft: #f7ead6;
+            --red: #b83a2f;
+            --shadow: 0 18px 46px rgba(21, 41, 35, 0.12);
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; scroll-padding-top: 86px; }
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font-family: 'Noto Sans', sans-serif;
+            font-size: 16px;
+            line-height: 1.72;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { color: var(--primary); font-weight: 700; text-decoration: none; }
+        a:hover, a:focus { color: var(--accent); text-decoration: none; }
+        .container { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+
+        .top-nav {
+            backdrop-filter: blur(16px);
+            background: rgba(9, 33, 28, 0.86);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            color: #fff;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+        .nav-inner {
+            align-items: center;
+            display: flex;
+            justify-content: space-between;
+            min-height: 58px;
+        }
+        .brand {
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 800;
+        }
+        .nav-links {
+            align-items: center;
+            display: flex;
+            gap: 18px;
+        }
+        .nav-links a {
+            color: rgba(255, 255, 255, 0.82);
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+        .nav-links a:hover, .nav-links a:focus { color: #fff; }
+
+        .hero {
+            background:
+                linear-gradient(90deg, rgba(9, 33, 28, 0.94), rgba(12, 55, 43, 0.82), rgba(12, 55, 43, 0.58)),
+                url("static/images/loramain.png") center bottom / cover no-repeat;
+            color: #fff;
+            min-height: 560px;
+            padding: 32px 0 38px;
+            position: relative;
+        }
+        .hero::after {
+            background: linear-gradient(180deg, rgba(247, 250, 248, 0), var(--bg));
+            bottom: 0;
+            content: "";
+            height: 110px;
+            left: 0;
+            position: absolute;
+            right: 0;
+        }
+        .hero-content {
+            max-width: 980px;
+            position: relative;
+            z-index: 1;
+        }
+        .venue-badge {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 999px;
+            color: #fff;
+            display: inline-flex;
+            font-size: 0.82rem;
+            font-weight: 800;
+            margin-bottom: 14px;
+            padding: 5px 14px;
+        }
+        .hero-label {
+            color: #f6d49f;
+            font-size: 1.18rem;
+            font-weight: 900;
+            margin-bottom: 4px;
+        }
+        .hero h1 {
+            color: #fff;
+            font-family: 'Noto Serif', serif;
+            font-size: clamp(1.9rem, 3vw, 2.72rem);
+            font-weight: 700;
+            line-height: 1.08;
+            margin-bottom: 16px;
+            max-width: 930px;
+            text-wrap: balance;
+        }
+        .hero-deck {
+            color: rgba(255, 255, 255, 0.86);
+            font-size: 1.03rem;
+            max-width: 760px;
+        }
+        .authors {
+            color: rgba(255, 255, 255, 0.92);
+            font-size: 0.97rem;
+            line-height: 1.85;
+            margin: 18px 0 8px;
+            max-width: 840px;
+        }
+        .authors .equal { position: relative; }
+        .authors .equal::after {
+            color: #f6d49f;
+            content: '*';
+            font-size: 0.78rem;
+            font-weight: 800;
+            vertical-align: super;
+        }
+        .authors .corr::after {
+            color: #ffb3a9;
+            content: '\2020';
+            font-size: 0.78rem;
+            font-weight: 800;
+            vertical-align: super;
+        }
+        .affiliations {
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 0.82rem;
+            line-height: 1.75;
+            max-width: 850px;
+        }
+        .note {
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 0.8rem;
+            margin-top: 8px;
+        }
+        .note a { color: #f6d49f; }
+        .note span.star { color: #f6d49f; font-weight: 800; }
+        .note span.dag { color: #ffb3a9; font-weight: 800; }
+
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 22px;
+        }
+        .btn {
+            align-items: center;
+            border-radius: 8px;
+            display: inline-flex;
+            font-size: 0.94rem;
+            font-weight: 800;
+            gap: 8px;
+            padding: 10px 18px;
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+        }
+        .btn:hover, .btn:focus { transform: translateY(-1px); }
+        .btn-primary { background: #ffffff; color: var(--primary-dark); }
+        .btn-primary:hover { background: #f8f1e6; color: var(--primary-dark); }
+        .btn-outline {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.34);
+            color: #fff;
+        }
+        .btn-outline:hover, .btn-outline:focus { background: rgba(255, 255, 255, 0.16); color: #fff; }
+        .hero-highlights {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .hero-chip {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.86rem;
+            font-weight: 800;
+            padding: 6px 12px;
+        }
+
+        main { margin-top: -24px; position: relative; z-index: 2; }
+        section {
+            background: var(--bg);
+            padding: 54px 0;
+        }
+        section + section { border-top: 1px solid var(--line); }
+        .section-title {
+            align-items: center;
+            color: var(--ink);
+            display: flex;
+            font-family: 'Noto Serif', serif;
+            font-size: 1.55rem;
+            font-weight: 700;
+            margin-bottom: 22px;
+        }
+        .section-title::before {
+            background: var(--primary);
+            border-radius: 2px;
+            content: "";
+            display: inline-block;
+            height: 24px;
+            margin-right: 10px;
+            width: 4px;
+        }
+        p + p { margin-top: 14px; }
+
+        .abstract-box {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            box-shadow: 0 10px 26px rgba(21, 41, 35, 0.06);
+            color: var(--ink);
+            font-size: 0.98rem;
+            line-height: 1.84;
+            padding: 24px 28px;
+        }
+        .result-grid {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            margin: 22px 0 0;
+        }
+        .result-card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            box-shadow: 0 10px 26px rgba(21, 41, 35, 0.06);
+            min-height: 138px;
+            padding: 20px 18px;
+            text-align: left;
+        }
+        .result-card .number {
+            color: var(--primary);
+            font-size: 2rem;
+            font-weight: 900;
+            line-height: 1.1;
+        }
+        .result-card .label {
+            color: var(--muted);
+            font-size: 0.86rem;
+            font-weight: 700;
+            margin-top: 8px;
+        }
+
+        .method-heading {
+            color: var(--primary-dark);
+            font-size: 1.06rem;
+            font-weight: 800;
+            margin: 0 0 8px;
+        }
+        .method-grid {
+            display: grid;
+            gap: 16px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin-top: 24px;
+        }
+        .method-card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            box-shadow: 0 10px 26px rgba(21, 41, 35, 0.05);
+            padding: 20px;
+        }
+        .stage-label {
+            color: var(--accent);
+            font-size: 0.78rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+        }
+        .equation {
+            background: var(--surface-soft);
+            border-radius: 8px;
+            color: var(--primary-dark);
+            margin: 14px 0;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .figure {
+            margin: 34px 0;
+            text-align: center;
+        }
+        .figure img {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            height: auto;
+            max-width: 100%;
+        }
+        .figure-caption {
+            color: var(--muted);
+            font-size: 0.86rem;
+            line-height: 1.62;
+            margin: 14px auto 0;
+            max-width: 760px;
+        }
+        .figure-caption strong { color: var(--ink); }
+        .fig-row {
+            display: grid;
+            gap: 22px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin: 32px 0;
+        }
+
+        .table-caption {
+            color: var(--ink);
+            font-size: 0.92rem;
+            font-weight: 800;
+            margin-bottom: 10px;
+        }
+        .table-wrap {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            box-shadow: 0 10px 26px rgba(21, 41, 35, 0.05);
+            margin: 22px 0;
+            overflow-x: auto;
+        }
+        table {
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            min-width: 720px;
+            width: 100%;
+        }
+        thead { background: var(--primary-dark); color: #fff; }
+        th {
+            font-weight: 800;
+            padding: 10px 13px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        td {
+            border-bottom: 1px solid #edf2ee;
+            padding: 9px 13px;
+            text-align: center;
+        }
+        tbody tr:last-child td { border-bottom: none; }
+        tbody tr:hover { background: #f8fbf9; }
+        tr.highlight, td.highlight {
+            background: var(--primary-soft) !important;
+            font-weight: 800;
+        }
+        td.method-name { font-weight: 700; text-align: left; }
+        .gain { color: var(--primary); font-size: 0.76rem; font-weight: 900; }
+
+        .bibtex-box {
+            background: #0f1f1b;
+            border: 1px solid #233c35;
+            border-radius: 8px;
+            color: #e6f2ee;
+            font-family: 'Courier New', monospace;
+            font-size: 0.82rem;
+            line-height: 1.66;
+            margin-top: 14px;
+            overflow-x: auto;
+            padding: 22px 24px;
+            position: relative;
+            white-space: pre-wrap;
+        }
+        .copy-btn {
+            background: var(--accent);
+            border: none;
+            border-radius: 6px;
+            color: #fff;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 5px 12px;
+            position: absolute;
+            right: 12px;
+            top: 12px;
+        }
+        .copy-btn:hover { background: #925517; }
+        footer {
+            background: var(--primary-dark);
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 0.84rem;
+            padding: 30px 0;
+            text-align: center;
+        }
+
+        @media (max-width: 860px) {
+            .nav-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding: 12px 28px; }
+            .nav-links { flex-wrap: wrap; gap: 10px 14px; }
+            .hero { min-height: auto; padding: 58px 0 68px; }
+            .result-grid, .method-grid, .fig-row { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 560px) {
+            body { font-size: 15px; }
+            .container { padding: 0 18px; }
+            .hero h1 { font-size: 2.1rem; }
+            .btn { justify-content: center; width: 100%; }
+            .hero-chip { width: 100%; }
+            .abstract-box, .method-card { padding: 18px; }
+            table { font-size: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+<nav class="top-nav" aria-label="Primary navigation">
+    <div class="container nav-inner">
+        <a class="brand" href="#top">StructLoRA</a>
+        <div class="nav-links">
+            <a href="#abstract">Abstract</a>
+            <a href="#results">Results</a>
+            <a href="#method">Method</a>
+            <a href="#analysis">Analysis</a>
+            <a href="#bibtex-section">BibTeX</a>
+        </div>
+    </div>
+</nav>
+
+<!-- ════════════ HERO ════════════ -->
+<header class="hero" id="top">
+    <div class="container hero-content">
+        <span class="venue-badge">ACL 2026 Main Conference</span>
+        <p class="hero-label">StructLoRA</p>
+        <h1>Not All Directions Matter: Towards Structured and Task-Aware Low-Rank Model Adaptation</h1>
+        <p class="hero-deck">
+            A structured, task-aware LoRA framework that filters irrelevant rank directions and coordinates layer updates during training while preserving zero additional inference cost.
+        </p>
+
+        <div class="authors">
+            <span class="equal">Xi Xiao</span><sup>1</sup>,
+            <span class="equal">Chenrui Ma</span><sup>2</sup>,
+            <span class="equal">Yunbei Zhang</span><sup>3</sup>,
+            Chen Liu<sup>4</sup>,
+            Zhuxuanzi Wang<sup>1</sup>,
+            Yanshu Li<sup>5</sup>,
+            Lin Zhao<sup>6</sup>,
+            <br>
+            Guosheng Hu<sup>7</sup>,
+            <span class="corr">Tianyang Wang</span><sup>1</sup>,
+            <span class="corr">Hao Xu</span><sup>8</sup>
+        </div>
+
+        <div class="affiliations">
+            <sup>1</sup>University of Alabama at Birmingham &nbsp;
+            <sup>2</sup>University of Virginia &nbsp;
+            <sup>3</sup>Tulane University &nbsp;
+            <sup>4</sup>Yale University<br>
+            <sup>5</sup>Brown University &nbsp;
+            <sup>6</sup>Northeastern University &nbsp;
+            <sup>7</sup>University of Bristol &nbsp;
+            <sup>8</sup>Harvard University
+        </div>
+        <div class="note">
+            <span class="star">*</span> Equal contribution &nbsp;&nbsp;
+            <span class="dag">&dagger;</span> Corresponding authors &nbsp;&nbsp;
+            Contact: <a href="mailto:xxiao@uab.edu">xxiao@uab.edu</a>
+        </div>
+
+        <div class="btn-row">
+            <a class="btn btn-primary" href="https://arxiv.org/abs/2603.14228" target="_blank">
+                <i class="fas fa-file-pdf"></i> Paper (arXiv)
+            </a>
+            
+        </div>
+        <div class="hero-highlights">
+            <span class="hero-chip">Information Bottleneck filtering</span>
+            <span class="hero-chip">Graph-based layer coordination</span>
+            <span class="hero-chip">Training-only modules</span>
+            <span class="hero-chip">Zero-cost inference</span>
+        </div>
+    </div>
+</header>
+
+<main>
+
+<!-- ════════════ ABSTRACT ════════════ -->
+<section id="abstract">
+    <div class="container">
+        <h2 class="section-title">Abstract</h2>
+        <div class="abstract-box">
+            Low-Rank Adaptation (LoRA) has become a cornerstone of parameter-efficient fine-tuning (PEFT). Yet, its efficacy is hampered by two fundamental limitations: <em>semantic drift</em>, by treating all update directions with equal importance, and <em>structural incoherence</em>, from adapting layers independently, resulting in suboptimal, uncoordinated updates. To remedy these, we propose <strong>StructLoRA</strong>, a framework that addresses both limitations through a principled, dual-component design: (1) an Information Bottleneck-guided filter that prunes task-irrelevant directions to mitigate semantic drift, and (2) a lightweight, training-only graph-based coordinator that enforces inter-layer consistency to resolve structural incoherence. Extensive experiments across LLM, VLM, and vision models (including LLaMA, LLaVA, and ViT) demonstrate that StructLoRA consistently establishes a new state-of-the-art, outperforming not only vanilla LoRA but also advanced dynamic rank allocation and sparsity-based methods. Notably, the benefits are particularly pronounced in challenging low-rank and low-data regimes. Crucially, since our proposed modules operate only during training, StructLoRA enhances performance with <strong>zero additional inference cost</strong>.
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ KEY RESULTS ════════════ -->
+<section id="results">
+    <div class="container">
+        <h2 class="section-title">Key Results at a Glance</h2>
+        <div class="result-grid">
+            <div class="result-card">
+                <div class="number">+3.0%</div>
+                <div class="label">Avg. gain over LoRA on BoolQ<br>(LLaMA-7B)</div>
+            </div>
+            <div class="result-card">
+                <div class="number">+6.2</div>
+                <div class="label">CIDEr gain on COCO Caption<br>(LLaVA-1.5-7B)</div>
+            </div>
+            <div class="result-card">
+                <div class="number">86.5</div>
+                <div class="label">New SOTA avg. on GLUE<br>(RoBERTa-base)</div>
+            </div>
+            <div class="result-card">
+                <div class="number">0%</div>
+                <div class="label">Extra inference cost<br>(training-only modules)</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ METHOD ════════════ -->
+<section id="method">
+    <div class="container">
+        <h2 class="section-title">Method Overview</h2>
+
+        <p>
+            We identify two fundamental, unaddressed shortcomings in the LoRA paradigm.
+            <strong>Semantic drift</strong> stems from allocating a limited parameter budget uniformly across all low-rank update directions, assuming each direction is equally important.
+            <strong>Structural incoherence</strong> arises from adapting each layer independently, disregarding the compositional structure of deep Transformers.
+        </p>
+
+        <div class="figure">
+            <img src="static/images/loramain.png" alt="StructLoRA architecture comparison" style="max-width:760px;">
+            <div class="figure-caption">
+                <strong>Figure 1. Architectural comparison between LoRA and StructLoRA.</strong>
+                Standard LoRA (left) applies uniform low-rank updates. StructLoRA (right) introduces an <em>Information Bottleneck (IB) Filter</em> (Stage 1) and a <em>Graph-based Coordination mechanism</em> (Stage 2). Both operate only during training and are removed at inference, preserving LoRA's zero-latency efficiency.
+            </div>
+        </div>
+
+        <div class="method-grid">
+            <div class="method-card">
+                <div class="stage-label">Stage 1</div>
+                <h3 class="method-heading">Information Bottleneck-Guided Directional Filtering</h3>
+                <p>
+                    LoRA spreads a small budget over $r$ directions and treats them the same. In practice, only a few directions help predict the label; others carry nuisance variation. We gate the $r$ rank-one directions with a learnable mask $\mathbf{m} \in [0,1]^r$ and form the filtered update:
+                </p>
+                <p class="equation">$\Delta \tilde{W} = A\,\text{diag}(\mathbf{m})\,B$</p>
+                <p>
+                    We learn $\mathbf{m}$ by an Information Bottleneck objective that rewards dependence on labels while penalizing spurious dependence on inputs, effectively raising the signal-to-noise ratio of the update.
+                </p>
+            </div>
+
+            <div class="method-card">
+                <div class="stage-label">Stage 2</div>
+                <h3 class="method-heading">Graph-Based Layer Coordination</h3>
+                <p>
+                    We view the network as a graph $\mathcal{G}=(\mathcal{V},\mathcal{E})$ with one node per layer, where the node feature is the flattened filtered update. We connect adjacent layers and add semantic edges between layers with highly aligned gradients.
+                </p>
+                <p>
+                    A shallow GNN with residual connections propagates and refines the filtered updates, encouraging smoother adaptation trajectories across the model's depth. Both modules are discarded at inference, so latency stays identical to vanilla LoRA.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ MAIN RESULTS ════════════ -->
+<section>
+    <div class="container">
+        <h2 class="section-title">Main Results</h2>
+
+        <p class="table-caption">Table 1. Main comparison across language, vision, and multimodal benchmarks (~0.5&ndash;1% trainable parameters).</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Method</th>
+                        <th>Type</th>
+                        <th>BoolQ</th>
+                        <th>PIQA</th>
+                        <th>CIFAR-100</th>
+                        <th>ImageNet-1k</th>
+                        <th>COCO Cap.</th>
+                        <th>VQAv2</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr style="color:#999;">
+                        <td class="method-name" style="color:#999;">Full Fine-tuning</td><td>&mdash;</td>
+                        <td>82.6</td><td>85.3</td><td>85.9</td><td>78.8</td><td>123.5</td><td>76.2</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">LoRA</td><td>Reparam.</td>
+                        <td>79.1</td><td>82.4</td><td>81.5</td><td>76.2</td><td>116.2</td><td>73.5</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">QLoRA</td><td>Reparam.</td>
+                        <td>80.0</td><td>83.1</td><td>82.7</td><td>76.9</td><td>119.1</td><td>74.2</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">DoRA</td><td>Reparam.</td>
+                        <td>80.6</td><td>83.7</td><td>83.2</td><td>77.3</td><td>120.3</td><td>75.0</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">Sensitivity-LoRA</td><td>Dynamic Rank</td>
+                        <td>80.9</td><td>84.0</td><td>83.5</td><td>77.5</td><td>120.8</td><td>75.2</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">LoRA-Dropout</td><td>Sparsity</td>
+                        <td>80.2</td><td>83.3</td><td>82.5</td><td>76.8</td><td>118.8</td><td>74.5</td>
+                    </tr>
+                    <tr class="highlight">
+                        <td class="method-name"><strong>StructLoRA (Ours)</strong></td><td><strong>Filter + Coord.</strong></td>
+                        <td><strong>82.1</strong></td><td><strong>84.9</strong></td><td><strong>85.1</strong></td><td><strong>78.6</strong></td><td><strong>122.9</strong></td><td><strong>75.9</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- GLUE Table -->
+        <p class="table-caption" style="margin-top:32px;">Table 2. Head-to-head comparison on the GLUE benchmark (RoBERTa-base).</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Method</th>
+                        <th>MNLI</th><th>SST-2</th><th>MRPC</th><th>CoLA</th><th>QNLI</th><th>QQP</th><th>RTE</th><th>STS-B</th><th>Avg.</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="method-name">LoRA</td>
+                        <td>87.3</td><td>93.5</td><td>87.1</td><td>58.8</td><td>93.0</td><td>90.5</td><td>79.4</td><td>91.0</td><td>85.1</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">AdaLoRA</td>
+                        <td>87.3</td><td>93.6</td><td>87.3</td><td>59.0</td><td>93.1</td><td>90.6</td><td>79.6</td><td>91.2</td><td>85.2</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">Sensitivity-LoRA</td>
+                        <td>87.6</td><td>94.6</td><td>87.7</td><td>60.2</td><td>93.6</td><td>90.7</td><td>81.8</td><td>91.3</td><td>86.0</td>
+                    </tr>
+                    <tr class="highlight">
+                        <td class="method-name"><strong>StructLoRA (Ours)</strong></td>
+                        <td><strong>88.1</strong></td><td><strong>95.0</strong></td><td><strong>88.5</strong></td><td><strong>61.5</strong></td><td><strong>94.1</strong></td><td><strong>91.0</strong></td><td><strong>82.3</strong></td><td><strong>91.5</strong></td><td><strong>86.5</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ LOW-RANK & LOW-DATA ════════════ -->
+<section>
+    <div class="container">
+        <h2 class="section-title">Performance in Challenging Regimes</h2>
+
+        <p>StructLoRA shines brightest where it matters most &mdash; under <strong>low-rank</strong> and <strong>low-data</strong> conditions.</p>
+
+        <!-- Rank Sweep Table -->
+        <p class="table-caption" style="margin-top:24px;">Table 3. Performance under varying rank budgets.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank ($r$)</th>
+                        <th>Params&nbsp;(%)</th>
+                        <th colspan="2">BoolQ (LLaMA-7B)</th>
+                        <th colspan="2">CIFAR-100 (ViT-B/16)</th>
+                        <th colspan="2">COCO Caption (LLaVA)</th>
+                    </tr>
+                    <tr style="background:var(--primary);">
+                        <th></th><th></th>
+                        <th>LoRA</th><th>StructLoRA</th>
+                        <th>LoRA</th><th>StructLoRA</th>
+                        <th>LoRA</th><th>StructLoRA</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>2</td><td>0.12</td>
+                        <td>75.1</td><td class="highlight"><strong>77.4</strong> <span class="gain">(+2.3)</span></td>
+                        <td>78.3</td><td class="highlight"><strong>80.1</strong> <span class="gain">(+1.8)</span></td>
+                        <td>111.2</td><td class="highlight"><strong>114.3</strong> <span class="gain">(+3.1)</span></td>
+                    </tr>
+                    <tr>
+                        <td>4</td><td>0.24</td>
+                        <td>77.6</td><td class="highlight"><strong>79.9</strong> <span class="gain">(+2.3)</span></td>
+                        <td>79.7</td><td class="highlight"><strong>82.2</strong> <span class="gain">(+2.5)</span></td>
+                        <td>113.8</td><td class="highlight"><strong>117.0</strong> <span class="gain">(+3.2)</span></td>
+                    </tr>
+                    <tr>
+                        <td>8</td><td>0.48</td>
+                        <td>79.1</td><td class="highlight"><strong>81.3</strong> <span class="gain">(+2.2)</span></td>
+                        <td>81.5</td><td class="highlight"><strong>84.1</strong> <span class="gain">(+2.6)</span></td>
+                        <td>116.2</td><td class="highlight"><strong>122.4</strong> <span class="gain">(+6.2)</span></td>
+                    </tr>
+                    <tr>
+                        <td>16</td><td>0.95</td>
+                        <td>80.3</td><td class="highlight"><strong>81.7</strong> <span class="gain">(+1.4)</span></td>
+                        <td>82.8</td><td class="highlight"><strong>84.3</strong> <span class="gain">(+1.5)</span></td>
+                        <td>118.1</td><td class="highlight"><strong>123.6</strong> <span class="gain">(+5.5)</span></td>
+                    </tr>
+                    <tr>
+                        <td>32</td><td>1.90</td>
+                        <td>81.0</td><td class="highlight"><strong>81.9</strong> <span class="gain">(+0.9)</span></td>
+                        <td>83.4</td><td class="highlight"><strong>84.5</strong> <span class="gain">(+1.1)</span></td>
+                        <td>119.0</td><td class="highlight"><strong>123.9</strong> <span class="gain">(+4.9)</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Few-shot Table -->
+        <p class="table-caption" style="margin-top:32px;">Table 4. Performance under limited supervision (few-shot learning), rank $r=8$.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Dataset</th>
+                        <th>Method</th>
+                        <th>10%</th><th>25%</th><th>50%</th><th>100%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="method-name" rowspan="2">BoolQ (LLaMA-7B)</td>
+                        <td>LoRA</td><td>68.5</td><td>73.2</td><td>76.4</td><td>79.1</td>
+                    </tr>
+                    <tr class="highlight">
+                        <td><strong>StructLoRA</strong></td>
+                        <td><strong>71.2</strong> <span class="gain">(+2.7)</span></td>
+                        <td><strong>76.3</strong> <span class="gain">(+3.1)</span></td>
+                        <td><strong>78.9</strong> <span class="gain">(+2.5)</span></td>
+                        <td><strong>81.3</strong> <span class="gain">(+2.2)</span></td>
+                    </tr>
+                    <tr>
+                        <td class="method-name" rowspan="2">CIFAR-100 (ViT-B/16)</td>
+                        <td>LoRA</td><td>73.6</td><td>78.0</td><td>80.5</td><td>81.5</td>
+                    </tr>
+                    <tr class="highlight">
+                        <td><strong>StructLoRA</strong></td>
+                        <td><strong>76.3</strong> <span class="gain">(+2.7)</span></td>
+                        <td><strong>80.5</strong> <span class="gain">(+2.5)</span></td>
+                        <td><strong>82.4</strong> <span class="gain">(+1.9)</span></td>
+                        <td><strong>84.1</strong> <span class="gain">(+2.6)</span></td>
+                    </tr>
+                    <tr>
+                        <td class="method-name" rowspan="2">COCO Caption (LLaVA)</td>
+                        <td>LoRA</td><td>100.2</td><td>108.3</td><td>114.0</td><td>116.2</td>
+                    </tr>
+                    <tr class="highlight">
+                        <td><strong>StructLoRA</strong></td>
+                        <td><strong>103.7</strong> <span class="gain">(+3.5)</span></td>
+                        <td><strong>112.4</strong> <span class="gain">(+4.1)</span></td>
+                        <td><strong>117.9</strong> <span class="gain">(+3.9)</span></td>
+                        <td><strong>122.4</strong> <span class="gain">(+6.2)</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ ABLATION ════════════ -->
+<section id="analysis">
+    <div class="container">
+        <h2 class="section-title">Ablation Studies</h2>
+
+        <p>Both the IB filter and the GNN coordinator are essential. Removing either degrades performance, and removing both collapses StructLoRA back to standard LoRA.</p>
+
+        <p class="table-caption" style="margin-top:20px;">Table 5. Module-wise ablation of StructLoRA.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Setting</th>
+                        <th>BoolQ</th><th>$\Delta$</th>
+                        <th>CIFAR-100</th><th>$\Delta$</th>
+                        <th>COCO Cap.</th><th>$\Delta$</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="highlight">
+                        <td class="method-name"><strong>StructLoRA (Full)</strong></td>
+                        <td><strong>81.3</strong></td><td>&mdash;</td>
+                        <td><strong>84.1</strong></td><td>&mdash;</td>
+                        <td><strong>122.4</strong></td><td>&mdash;</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">w/o IB Filter</td>
+                        <td>79.4</td><td style="color:var(--red);">-1.9</td>
+                        <td>81.9</td><td style="color:var(--red);">-2.2</td>
+                        <td>117.8</td><td style="color:var(--red);">-4.6</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">w/o GNN Coordination</td>
+                        <td>80.1</td><td style="color:var(--red);">-1.2</td>
+                        <td>82.6</td><td style="color:var(--red);">-1.5</td>
+                        <td>119.4</td><td style="color:var(--red);">-3.0</td>
+                    </tr>
+                    <tr>
+                        <td class="method-name">w/o Both (= LoRA)</td>
+                        <td>79.1</td><td style="color:var(--red);">-2.2</td>
+                        <td>81.5</td><td style="color:var(--red);">-2.6</td>
+                        <td>116.2</td><td style="color:var(--red);">-6.2</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="figure" style="margin-top:32px;">
+            <img src="static/images/filter.png" alt="Filtering strategy comparison" style="max-width:560px;">
+            <div class="figure-caption">
+                <strong>Figure 2. Analysis of filtering strategies.</strong>
+                Our IB-guided filter consistently outperforms heuristic alternatives (Random Masking and Top-$k$ Norm) across NLP, Vision, and Multimodal tasks, confirming that the magnitude of an update direction is a poor proxy for its semantic relevance.
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ VISUALIZATIONS ════════════ -->
+<section>
+    <div class="container">
+        <h2 class="section-title">Visualizing Structural Coherence</h2>
+
+        <div class="figure">
+            <img src="static/images/camlora.png" alt="Grad-CAM comparison" style="max-width:480px;">
+            <div class="figure-caption">
+                <strong>Figure 3. Visual attention comparison (Grad-CAM).</strong>
+                LoRA (top) produces diffuse attention across background regions, while StructLoRA (bottom) focuses on semantically relevant areas such as the deer's head and the boat's body.
+            </div>
+        </div>
+
+        <div class="figure">
+            <img src="static/images/lora.png" alt="Layer-wise cosine similarity" style="max-width:680px;">
+            <div class="figure-caption">
+                <strong>Figure 4. Layer-wise cosine similarity of updates.</strong>
+                StructLoRA (left) induces a coherent block-diagonal structure, while LoRA (right) exhibits noisy, fragmented inter-layer patterns &mdash; confirming the <em>semantic drift</em> problem that our framework resolves.
+            </div>
+        </div>
+
+        <div class="fig-row">
+            <div class="figure">
+                <img src="static/images/lora3.png" alt="Accuracy vs. Sequence Length">
+                <div class="figure-caption">
+                    <strong>Figure 5. Accuracy vs. Sequence Length</strong> (LLaMA-13B on BoolQ). StructLoRA's advantage widens under longer contexts.
+                </div>
+            </div>
+            <div class="figure">
+                <img src="static/images/lora4.png" alt="SVD Coverage vs. Rank">
+                <div class="figure-caption">
+                    <strong>Figure 6. SVD Coverage vs. Rank.</strong> StructLoRA achieves broader singular-value coverage, especially at low ranks.
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ BIBTEX ════════════ -->
+<section id="bibtex-section">
+    <div class="container">
+        <h2 class="section-title">BibTeX</h2>
+        <p>If you find our work useful, please consider citing:</p>
+        <div class="bibtex-box" id="bibtex">
+            <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('bibtex-text').innerText)">Copy</button>
+<span id="bibtex-text">@article{xiao2026not,
+  title={Not All Directions Matter: Towards Structured and Task-Aware Low-Rank Model Adaptation},
+  author={Xiao, Xi and Ma, Chenrui and Zhang, Yunbei and Liu, Chen and Wang, Zhuxuanzi and Li, Yanshu and Zhao, Lin and Hu, Guosheng and Wang, Tianyang and Xu, Hao},
+  journal={arXiv preprint arXiv:2603.14228},
+  year={2026}
+}</span>
+        </div>
+    </div>
+</section>
+
+</main>
+
+<footer>
+    <div class="container">
+        &copy; 2026 StructLoRA Authors. This page is for academic purposes.
+    </div>
+</footer>
+
+</body>
+</html>
